@@ -37,3 +37,56 @@ class Database:
             )
         ''')
         self.conn.commit()
+
+    # ---------- Finding ----------
+    def find_student(self, name, phone, email, exclude_id=0):
+        """Returns the student_id of an existing person with the same phone or email
+        (or the same name, if no phone/email is given). Returns None if not found."""
+        if phone != "" or email != "":
+            self.cursor.execute('''
+                SELECT student_id FROM students
+                WHERE student_id != ?
+                  AND ((? != '' AND phone = ?) OR (? != '' AND LOWER(email) = LOWER(?)))
+            ''', (exclude_id, phone, phone, email, email))
+        else:
+            self.cursor.execute('''
+                SELECT student_id FROM students
+                WHERE student_id != ? AND LOWER(name) = LOWER(?)
+                  AND IFNULL(phone, '') = '' AND IFNULL(email, '') = ''
+            ''', (exclude_id, name))
+        row = self.cursor.fetchone()
+        return row[0] if row else None
+
+    def application_exists(self, student_id, university, ignore_application_id=0):
+        """True if this student already has an application to this university."""
+        self.cursor.execute('''
+            SELECT 1 FROM applications
+            WHERE student_id = ? AND application_id != ?
+              AND LOWER(TRIM(university)) = LOWER(TRIM(?))
+        ''', (student_id, ignore_application_id, university))
+        return self.cursor.fetchone() is not None
+
+    # ---------- Create ----------
+    def save_application(self, name, phone, email, course, country, university, stage, notes):
+        """Adds an application. Re-uses the student_id if the person already exists.
+        Returns (student_id, is_new_student)."""
+        student_id = self.find_student(name, phone, email)
+        is_new = student_id is None
+
+        if is_new:
+            self.cursor.execute('''
+                INSERT INTO students (name, phone, email) VALUES (?, ?, ?)
+            ''', (name, phone, email))
+            student_id = self.cursor.lastrowid
+
+        self.cursor.execute('''
+            INSERT INTO applications (student_id, course_interested, country, university, stage, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (student_id, course, country, university, stage, notes))
+        self.conn.commit()
+        return student_id, is_new
+
+    def add_student(self, student):
+        return self.save_application(student.name, student.phone, student.email,
+                                     student.course_interested, student.country,
+                                     student.university, student.stage, student.notes)
