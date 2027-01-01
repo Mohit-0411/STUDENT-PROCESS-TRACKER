@@ -90,3 +90,21 @@ class Database:
         return self.save_application(student.name, student.phone, student.email,
                                      student.course_interested, student.country,
                                      student.university, student.stage, student.notes)
+
+    # ---------- Read ----------
+    BASE_QUERY = '''
+        SELECT a.application_id, s.student_id, s.name, s.phone, s.email,
+               a.course_interested, a.country, a.university, a.stage, a.notes
+        FROM applications a
+        JOIN students s ON a.student_id = s.student_id
+    '''
+    ORDER = " ORDER BY LOWER(s.name), s.student_id, a.application_id"
+
+    def get_all_applications(self):
+        self.cursor.execute(self.BASE_QUERY + self.ORDER)
+        return self.cursor.fetchall()
+
+    def search_student(self, name):
+        self.cursor.execute(self.BASE_QUERY + " WHERE s.name LIKE ?" + self.ORDER,
+                            ('%' + name + '%',))
+        return self.cursor.fetchall()
