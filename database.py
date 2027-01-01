@@ -16,6 +16,8 @@ class Database:
 
     # ---------- Setup ----------
     def create_tables(self):
+        old_rows = self.take_old_data()   # data from the older single-table version (if any)
+
         self.cursor.execute('''
             CREATE TABLE IF NOT EXISTS students (
                 student_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,6 +39,28 @@ class Database:
             )
         ''')
         self.conn.commit()
+
+        # Move the old data into the new tables (same person -> same student_id)
+        for row in old_rows:
+            clean = ["" if value is None else value for value in row]
+            self.save_application(*clean)
+
+    def take_old_data(self):
+        """If the old one-table database is found, keep a backup copy and return its rows."""
+        self.cursor.execute("PRAGMA table_info(students)")
+        column_names = [column[1] for column in self.cursor.fetchall()]
+
+        if "stage" not in column_names:
+            return []
+
+        self.cursor.execute('''
+            SELECT name, phone, email, course_interested, country, university, stage, notes
+            FROM students ORDER BY id
+        ''')
+        rows = self.cursor.fetchall()
+        self.cursor.execute("ALTER TABLE students RENAME TO students_old")   # backup
+        self.conn.commit()
+        return rows
 
     # ---------- Finding ----------
     def find_student(self, name, phone, email, exclude_id=0):
@@ -126,6 +150,11 @@ class Database:
             WHERE application_id = ?
         ''', (student.course_interested, student.country, student.university,
               student.stage, student.notes, application_id))
+        self.conn.commit()
+
+    def rename_stage(self, old_name, new_name):
+        """Changes an old stage name to a new one for every application (used when the stage list changes)."""
+        self.cursor.execute("UPDATE applications SET stage = ? WHERE stage = ?", (new_name, old_name))
         self.conn.commit()
 
     # ---------- Delete ----------
