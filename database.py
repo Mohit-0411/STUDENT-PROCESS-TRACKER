@@ -108,3 +108,35 @@ class Database:
         self.cursor.execute(self.BASE_QUERY + " WHERE s.name LIKE ?" + self.ORDER,
                             ('%' + name + '%',))
         return self.cursor.fetchall()
+
+    # ---------- Update ----------
+    def update_application(self, application_id, student):
+        """Changes the application's details, and the person's name/phone/email
+        (the person's details are shared by all of his/her applications)."""
+        self.cursor.execute("SELECT student_id FROM applications WHERE application_id = ?",
+                            (application_id,))
+        student_id = self.cursor.fetchone()[0]
+
+        self.cursor.execute('''
+            UPDATE students SET name = ?, phone = ?, email = ? WHERE student_id = ?
+        ''', (student.name, student.phone, student.email, student_id))
+        self.cursor.execute('''
+            UPDATE applications
+            SET course_interested = ?, country = ?, university = ?, stage = ?, notes = ?
+            WHERE application_id = ?
+        ''', (student.course_interested, student.country, student.university,
+              student.stage, student.notes, application_id))
+        self.conn.commit()
+
+    # ---------- Delete ----------
+    def delete_application(self, application_id):
+        """Deletes one application. If it was the student's last one, the student is removed too."""
+        self.cursor.execute("SELECT student_id FROM applications WHERE application_id = ?",
+                            (application_id,))
+        student_id = self.cursor.fetchone()[0]
+
+        self.cursor.execute("DELETE FROM applications WHERE application_id = ?", (application_id,))
+        self.cursor.execute("SELECT COUNT(*) FROM applications WHERE student_id = ?", (student_id,))
+        if self.cursor.fetchone()[0] == 0:
+            self.cursor.execute("DELETE FROM students WHERE student_id = ?", (student_id,))
+        self.conn.commit()
