@@ -1,6 +1,7 @@
 """Main window: builds the components and connects them to the database."""
+import csv
 import customtkinter as ctk
-from tkinter import messagebox
+from tkinter import messagebox, filedialog
 from config import BG_COLOR, STAGE_RENAMES
 from database import Database
 from student import Student
@@ -8,7 +9,7 @@ from validation import validate
 from ui.title_bar import TitleBar
 from ui.stats_cards import StatsCards
 from ui.form_panel import FormPanel
-from ui.table_panel import TablePanel
+from ui.table_panel import TablePanel, COLUMNS
 
 
 def clean_rows(rows):
@@ -28,7 +29,9 @@ class TrackerApp(ctk.CTk):
             self.db.rename_stage(old, new)
 
         self._build_layout()
+        self.widget_scale = 1.0
         self.reload()
+        self.after(500, self._fit_to_screen)
 
     def _build_layout(self):
         self.grid_columnconfigure(1, weight=1)
@@ -41,7 +44,7 @@ class TrackerApp(ctk.CTk):
                               on_delete=self.delete_selected, on_clear=self.clear_form)
         self.form.grid(row=2, column=0, sticky="ns", padx=(15, 7), pady=(0, 15))
         self.table = TablePanel(self, on_search=self.search, on_show_all=self.show_all,
-                                on_export=lambda: None, on_select=self.fill_form)
+                                on_export=self.export_csv, on_select=self.fill_form)
         self.table.grid(row=2, column=1, sticky="nsew", padx=(7, 15), pady=(0, 15))
 
     # ---------- Data ----------
@@ -128,3 +131,29 @@ class TrackerApp(ctk.CTk):
     def show_all(self):
         self.table.search_entry.delete(0, "end")
         self.table.show(self.all_rows())
+
+    def export_csv(self):
+        rows = self.db.get_all_applications()
+        if not rows:
+            messagebox.showinfo("Export", "There is nothing to export.")
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".csv", filetypes=[("CSV file (opens in Excel)", "*.csv")],
+            initialfile="students.csv")
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8-sig") as file:
+            writer = csv.writer(file)
+            writer.writerow(COLUMNS)
+            writer.writerows(row[1:] for row in rows)
+        messagebox.showinfo("Export", "Exported successfully!")
+
+    # ---------- Small screens ----------
+    def _fit_to_screen(self):
+        self.update_idletasks()
+        buttons = self.form.buttons
+        needed = buttons.winfo_rooty() + buttons.winfo_height() - self.winfo_rooty() + 12
+        available = self.winfo_height()
+        if available > 200 and needed > available:
+            self.widget_scale = max(0.6, self.widget_scale * available / needed)
+            ctk.set_widget_scaling(self.widget_scale)
